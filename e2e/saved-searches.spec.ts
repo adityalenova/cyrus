@@ -95,6 +95,7 @@ test.describe("reopening a saved search from the board", () => {
     });
     await page.goto("/dashboard/issues");
     await page.getByRole("link", { name: "Open saved search Rust beginner docs" }).click();
+    await expect(page).toHaveURL(/\/issues\?q=docs&lang=rust&beginner=1$/);
     await page.reload();
     await expect(page.getByLabel("Search issue titles")).toHaveValue("docs", { timeout: 30_000 });
     await expect(page.getByRole("button", { name: "Beginner-labelled" })).toHaveAttribute("aria-pressed", "true");

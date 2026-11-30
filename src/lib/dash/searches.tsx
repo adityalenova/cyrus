@@ -32,7 +32,7 @@ function SearchRow({ d, search: s, say }: SearchRowProps) {
 
   const commit = () => {
     const err = searchNameError(draft);
-    if (err) { say(err + "."); d.toast(err + "."); return; }
+    if (err) { say(err + "."); d.toast(err + "."); setDraft(s.name); setRenaming(false); return; }
     if (!d.renameSearch(s.id, draft)) { say("That search could not be renamed."); return; }
     const name = draft.trim();
     setRenaming(false);
