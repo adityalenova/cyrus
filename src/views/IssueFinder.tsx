@@ -122,6 +122,7 @@ export default function IssueFinder() {
   const [taken, setTaken] = useState(1);
   const [retryCount, setRetryCount] = useState(0);
   const typing = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   /* the page number is deliberately not in the URL: Show more is a local
      read of one search, and a shared link should open the whole result set
@@ -133,11 +134,22 @@ export default function IssueFinder() {
   }, [params]);
 
   const [term, setTerm] = useState(params.get("q") ?? "");
+  const termRef = useRef(term);
+  termRef.current = term;
 
   /* the input is local so typing stays smooth; the URL catches up 300 ms
      after the last keystroke, which is also what makes a search shareable */
   const push = useCallback((next: Record<string, string>) => {
-    const p = new URLSearchParams(query);
+    const raw = typeof window !== "undefined" ? window.location.search : query;
+    const p = new URLSearchParams(raw);
+    p.delete("page");
+    if (typing.current && !("q" in next)) {
+      clearTimeout(typing.current);
+      typing.current = null;
+      const pendingQ = termRef.current.trim();
+      if (pendingQ) p.set("q", pendingQ);
+      else p.delete("q");
+    }
     for (const [k, v] of Object.entries(next)) { if (v) p.set(k, v); else p.delete(k); }
     setParams(p);
   }, [query, setParams]);
@@ -219,7 +231,12 @@ export default function IssueFinder() {
   };
   const anyFilter = Boolean(term || langs.size || org || label || beginner || unassigned);
   const facetOn = langs.size + (org ? 1 : 0) + (label ? 1 : 0);
-  const clearAll = () => { setTerm(""); setParams(new URLSearchParams()); };
+  const clearAll = () => {
+    if (typing.current) { clearTimeout(typing.current); typing.current = null; }
+    setTerm("");
+    setParams(new URLSearchParams());
+    searchInputRef.current?.focus();
+  };
 
   /* ── save this search: the question, never the answer ─────────────────
      Only the name is typed here. The filters are the live URL's own values,
@@ -273,7 +290,7 @@ export default function IssueFinder() {
         <aside className="sticky top-[86px] max-[980px]:static max-h-[calc(100vh-110px)] overflow-y-auto max-[980px]:max-h-none bg-card border border-line rounded-[22px] p-[22px] shadow-soft grid gap-5">
           <div>
             <span className={labelCls}>Search</span>
-            <input value={term} onChange={(e) => onTerm(e.target.value)} placeholder="memory leak, docs, flaky test…"
+            <input ref={searchInputRef} value={term} onChange={(e) => onTerm(e.target.value)} placeholder="memory leak, docs, flaky test…"
               aria-label="Search issue titles" autoComplete="off" className={fin} />
           </div>
 
@@ -363,7 +380,7 @@ export default function IssueFinder() {
               <input value={saveName} onChange={(e) => { setSaveName(e.target.value); setSavedNote(""); }}
                 placeholder="rust, good first issue" aria-label="Name this search"
                 autoComplete="off" maxLength={80} className={fin + " min-w-0 flex-1"} />
-              <button type="submit" className={btn("primary", "sm")} disabled={!anyFilter}>Save</button>
+              <button type="submit" className={btn(anyFilter ? "primary" : "outline", "sm")} disabled={!anyFilter}>Save</button>
             </form>
             <p role="status" aria-live="polite" className="text-[12px] leading-[1.55] mt-2 min-h-[18px] text-dim">
               {savedNote || (anyFilter
@@ -413,8 +430,10 @@ export default function IssueFinder() {
           )}
 
           {status !== "error" && body && rows.length === 0 && (
-            <div className="rounded-[22px] border border-dashed border-line p-10 text-center bg-cream">
-              <p className="font-display text-[20px] text-cocoa mb-2">Nothing matches all of that.</p>
+            <div role="status" aria-live="polite" className="rounded-[22px] border border-dashed border-line p-10 text-center bg-cream">
+              <p className="font-display text-[20px] text-cocoa mb-2">
+                Nothing matches all of that.{params.get("q") ? ` (search "${params.get("q")}")` : ""}
+              </p>
               <p className="text-cocoa text-[13.5px] max-w-[430px] mx-auto">
                 Drop a filter or search a shorter phrase - titles are matched word by word.
                 {" "}{num(CRAWL.beginnerLabelled)} issues in the snapshot carry a beginner label.
